@@ -1,26 +1,285 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --breakpoint-desk: 721px;
+
+  --color-ink: #efe6d6;
+  --color-muted: #b4a591;
+  --color-coral: #d9573b;
+  --color-coral-lift: #e8694d;
+  --color-coral-star: #ee9c88;
+  --color-quote-coral: #f0cfc6;
+  --color-sky-0: #0e0a08;
+  --color-sky-1: #110b09;
+  --color-sky-2: #17100d;
+  --color-sky-3: #1f1310;
+  --color-sky-4: #2e1814;
+  --color-sky-5: #44221b;
+  --color-dusk: #6f3826;
+  --color-horizon: #b2653f;
+  --color-horizon-end: #e29a66;
+  --color-ground: #0a0706;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
+
+  --text-display-xl: 4rem;
+  --text-display-xl--line-height: 4rem;
+  --text-display-xl--letter-spacing: -0.045em;
+  --text-display-xl--font-weight: 500;
+
+  --text-display-l: 3rem;
+  --text-display-l--line-height: 3.25rem;
+  --text-display-l--letter-spacing: -0.04em;
+  --text-display-l--font-weight: 500;
+
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-title--letter-spacing: -0.03em;
+  --text-title--font-weight: 500;
+
+  --text-title-s: 1.25rem;
+  --text-title-s--line-height: 1.75rem;
+  --text-title-s--letter-spacing: -0.02em;
+  --text-title-s--font-weight: 500;
+
+  --text-body-l: 1.1875rem;
+  --text-body-l--line-height: 1.875rem;
+  --text-body-l--letter-spacing: 0;
+  --text-body-l--font-weight: 400;
+
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.6875rem;
+  --text-body--letter-spacing: 0;
+  --text-body--font-weight: 400;
+
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-small--letter-spacing: 0;
+  --text-small--font-weight: 400;
+
+  --text-quote-l: 2rem;
+  --text-quote-l--line-height: 2.375rem;
+  --text-quote-l--letter-spacing: -0.01em;
+  --text-quote-l--font-weight: 400;
+
+  --text-quote: 1.5rem;
+  --text-quote--line-height: 1.875rem;
+  --text-quote--letter-spacing: 0;
+  --text-quote--font-weight: 400;
+
+  --text-quote-s: 1.25rem;
+  --text-quote-s--line-height: 1.625rem;
+  --text-quote-s--letter-spacing: 0;
+  --text-quote-s--font-weight: 400;
+
+  --spacing-page: 64px;
+  --spacing-page-mobile: 22px;
+  --spacing-section: 160px;
+  --spacing-section-mobile: 96px;
+  --spacing-heading: 64px;
+  --spacing-heading-mobile: 48px;
+
+  --container-page: 1312px;
+  --gutter: 24px;
+  --gutter-mobile: 16px;
+
+  --radius-cta: 6px;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer components {
+  .text-display-xl {
+    font-size: 2.5rem;
+    line-height: 2.625rem;
+    letter-spacing: -0.045em;
+    font-weight: 500;
+  }
+
+  .text-display-l {
+    font-size: 2rem;
+    line-height: 2.25rem;
+    letter-spacing: -0.04em;
+    font-weight: 500;
+  }
+
+  .text-title {
+    font-size: 1.5rem;
+    line-height: 1.875rem;
+    letter-spacing: -0.03em;
+    font-weight: 500;
+  }
+
+  .text-title-s {
+    font-size: 1.125rem;
+    line-height: 1.625rem;
+    letter-spacing: -0.02em;
+    font-weight: 500;
+  }
+
+  .text-body-l {
+    font-size: 1.0625rem;
+    line-height: 1.6875rem;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  .text-body {
+    font-size: 1rem;
+    line-height: 1.5625rem;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  .text-small {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  .text-quote-l {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.5rem;
+    line-height: 1.875rem;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+  }
+
+  .text-quote {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.3125rem;
+    line-height: 1.6875rem;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  .text-quote-s {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.1875rem;
+    line-height: 1.5625rem;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+
+  @media (min-width: 721px) {
+    .text-display-xl {
+      font-size: var(--text-display-xl);
+      line-height: var(--text-display-xl--line-height);
+      letter-spacing: var(--text-display-xl--letter-spacing);
+      font-weight: var(--text-display-xl--font-weight);
+    }
+
+    .text-display-l {
+      font-size: var(--text-display-l);
+      line-height: var(--text-display-l--line-height);
+      letter-spacing: var(--text-display-l--letter-spacing);
+      font-weight: var(--text-display-l--font-weight);
+    }
+
+    .text-title {
+      font-size: var(--text-title);
+      line-height: var(--text-title--line-height);
+      letter-spacing: var(--text-title--letter-spacing);
+      font-weight: var(--text-title--font-weight);
+    }
+
+    .text-title-s {
+      font-size: var(--text-title-s);
+      line-height: var(--text-title-s--line-height);
+      letter-spacing: var(--text-title-s--letter-spacing);
+      font-weight: var(--text-title-s--font-weight);
+    }
+
+    .text-body-l {
+      font-size: var(--text-body-l);
+      line-height: var(--text-body-l--line-height);
+      letter-spacing: var(--text-body-l--letter-spacing);
+      font-weight: var(--text-body-l--font-weight);
+    }
+
+    .text-body {
+      font-size: var(--text-body);
+      line-height: var(--text-body--line-height);
+      letter-spacing: var(--text-body--letter-spacing);
+      font-weight: var(--text-body--font-weight);
+    }
+
+    .text-small {
+      font-size: var(--text-small);
+      line-height: var(--text-small--line-height);
+      letter-spacing: var(--text-small--letter-spacing);
+      font-weight: var(--text-small--font-weight);
+    }
+
+    .text-quote-l {
+      font-size: var(--text-quote-l);
+      line-height: var(--text-quote-l--line-height);
+      letter-spacing: var(--text-quote-l--letter-spacing);
+      font-weight: var(--text-quote-l--font-weight);
+    }
+
+    .text-quote {
+      font-size: var(--text-quote);
+      line-height: var(--text-quote--line-height);
+      letter-spacing: var(--text-quote--letter-spacing);
+      font-weight: var(--text-quote--font-weight);
+    }
+
+    .text-quote-s {
+      font-size: var(--text-quote-s);
+      line-height: var(--text-quote-s--line-height);
+      letter-spacing: var(--text-quote-s--letter-spacing);
+      font-weight: var(--text-quote-s--font-weight);
+    }
   }
 }
 
+html {
+  color-scheme: dark;
+  background-color: #0e0a08;
+  -webkit-font-smoothing: antialiased;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #0e0a08;
+  color: #efe6d6;
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.measure-head {
+  max-width: 14em;
+}
+
+.measure-body {
+  max-width: 34em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-fill-mode: forwards !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color, border-color;
+    transition-duration: 120ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
 }
