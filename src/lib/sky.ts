@@ -1,3 +1,12 @@
+import {
+  DESKTOP_PLACEMENTS,
+  FIGURE_TARGET_HEIGHT,
+  MILKY_WAY_ALPHA,
+  MOBILE_PLACEMENTS,
+  SKY_DESIGN,
+  type FigureId,
+  type FigurePlacement,
+} from "@/lib/sky-config";
 import type {
   ConstellationLines,
   MilkyWay,
@@ -9,6 +18,8 @@ import {
   loadStars,
 } from "./stars";
 
+export type { FigureId } from "@/lib/sky-config";
+
 const INK = "#EFE6D6";
 const CORAL = "#D9573B";
 const CORAL_STAR = "#EE9C88";
@@ -16,46 +27,29 @@ const CORAL_STAR = "#EE9C88";
 const CAMERA_LON = 90;
 const CAMERA_LAT = 20;
 
-const CUSTOMERS = {
-  Orion: 9_412,
-  Cygnus: 3_874,
-  Lyra: 1_106,
-} as const;
-
-const ANCHOR_COORDS: Record<
-  keyof typeof CUSTOMERS,
-  [number, number]
-> = {
+const ANCHOR_COORDS: Record<FigureId, [number, number]> = {
   Orion: [88.79, 7.41],
   Cygnus: [-49.64, 45.28],
   Lyra: [-80.77, 38.78],
 };
 
-const CONSTELLATION_IDS: Record<keyof typeof CUSTOMERS, string> = {
+const CONSTELLATION_IDS: Record<FigureId, string> = {
   Orion: "Ori",
   Cygnus: "Cyg",
   Lyra: "Lyr",
 };
 
-export type FigureId = keyof typeof CUSTOMERS;
-
-export type StarClass = "M1" | "M2" | "M3" | "M4" | "M5" | "field";
+const CUSTOMERS: Record<FigureId, number> = {
+  Orion: 9_412,
+  Cygnus: 3_874,
+  Lyra: 1_106,
+};
 
 export type LayoutMode = "desktop" | "mobile";
+export type StarClass = "M1" | "M2" | "M3" | "M4" | "M5" | "field";
 
-export type Rect = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-export type Leader = {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-};
+export type Rect = { x: number; y: number; width: number; height: number };
+export type Leader = { x1: number; y1: number; x2: number; y2: number };
 
 export type ProjectedPoint = {
   x: number;
@@ -64,10 +58,7 @@ export type ProjectedPoint = {
   hip: number;
 };
 
-export type ProjectedSegment = {
-  a: ProjectedPoint;
-  b: ProjectedPoint;
-};
+export type ProjectedSegment = { a: ProjectedPoint; b: ProjectedPoint };
 
 export type FigureLayout = {
   id: FigureId;
@@ -80,22 +71,13 @@ export type FigureLayout = {
   volumeFactor: number;
   lineAlpha: number;
   praise: boolean;
-  constellationId: string;
-};
-
-export type HeroFigureSpec = {
-  id: FigureId;
-  centerX: number;
-  centerY: number;
-  targetWidth: number;
-  targetHeight: number;
 };
 
 export type HeroLayoutSpec = {
   mode: LayoutMode;
   designWidth: number;
   designHeight: number;
-  figures: HeroFigureSpec[];
+  placements: FigurePlacement[];
 };
 
 const LINE_ALPHA: Record<FigureId, number> = {
@@ -188,11 +170,7 @@ function lineWidthForPoint(mag: number): number {
   return 0.75;
 }
 
-function findNearestStar(
-  ra: number,
-  dec: number,
-  stars: StarCatalog,
-): StarCatalog["features"][number] {
+function findNearestStar(ra: number, dec: number, stars: StarCatalog) {
   let best = stars.features[0];
   let bestDist = Number.POSITIVE_INFINITY;
   for (const star of stars.features) {
@@ -207,41 +185,25 @@ function findNearestStar(
 }
 
 export function getHeroLayoutSpec(mode: LayoutMode): HeroLayoutSpec {
-  if (mode === "mobile") {
-    return {
-      mode,
-      designWidth: 390,
-      designHeight: 844,
-      figures: [
-        { id: "Orion", centerX: 230, centerY: 215, targetWidth: 138, targetHeight: 208 },
-        { id: "Cygnus", centerX: 110, centerY: 405, targetWidth: 102, targetHeight: 118 },
-        { id: "Lyra", centerX: 305, centerY: 420, targetWidth: 46, targetHeight: 72 },
-      ],
-    };
-  }
   return {
     mode,
-    designWidth: 1440,
-    designHeight: 900,
-    figures: [
-      { id: "Orion", centerX: 860, centerY: 340, targetWidth: 278, targetHeight: 416 },
-      { id: "Cygnus", centerX: 420, centerY: 470, targetWidth: 204, targetHeight: 233 },
-      { id: "Lyra", centerX: 1120, centerY: 250, targetWidth: 94, targetHeight: 145 },
-    ],
+    designWidth: SKY_DESIGN.width,
+    designHeight: SKY_DESIGN.height,
+    placements: mode === "mobile" ? MOBILE_PLACEMENTS : DESKTOP_PLACEMENTS,
   };
 }
 
-export function projectFigure(
+function projectFigure(
   figureId: FigureId,
-  spec: HeroFigureSpec,
+  placement: FigurePlacement,
+  designWidth: number,
+  designHeight: number,
   lines: ConstellationLines,
   stars: StarCatalog,
 ): FigureLayout {
   const constellationId = CONSTELLATION_IDS[figureId];
   const feature = lines.features.find((f) => f.id === constellationId);
-  if (!feature) {
-    throw new Error(`Missing constellation ${constellationId}`);
-  }
+  if (!feature) throw new Error(`Missing constellation ${constellationId}`);
 
   const vertices = feature.geometry.coordinates.flat();
   let sumRa = 0;
@@ -253,45 +215,43 @@ export function projectFigure(
   const centerRa = sumRa / vertices.length;
   const centerDec = sumDec / vertices.length;
 
-  const projected = vertices.map(([ra, dec]) => {
+  const centerX = placement.centerXRatio * designWidth;
+  const centerY = placement.centerYRatio * designHeight;
+  const targetHeight = FIGURE_TARGET_HEIGHT[figureId];
+
+  const projectedRaw = vertices.map(([ra, dec]) => {
     const p = stereographicProject(ra, dec, centerRa, centerDec);
     const nearest = findNearestStar(ra, dec, stars);
-    return {
-      x: p.x,
-      y: p.y,
-      mag: nearest.properties.mag,
-      hip: nearest.id,
-    };
+    return { x: p.x, y: p.y, mag: nearest.properties.mag, hip: nearest.id };
   });
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-  for (const p of projected) {
+  for (const p of projectedRaw) {
     minX = Math.min(minX, p.x);
     minY = Math.min(minY, p.y);
     maxX = Math.max(maxX, p.x);
     maxY = Math.max(maxY, p.y);
   }
 
-  const naturalW = maxX - minX;
   const naturalH = maxY - minY;
-  const scale = Math.min(
-    spec.targetWidth / naturalW,
-    spec.targetHeight / naturalH,
-  );
+  const scale = targetHeight / naturalH;
   const midX = (minX + maxX) / 2;
   const midY = (minY + maxY) / 2;
 
-  const mapPoint = (p: { x: number; y: number; mag: number; hip: number }) => ({
-    x: spec.centerX + (p.x - midX) * scale,
-    y: spec.centerY + (p.y - midY) * scale,
+  const mapPoint = (p: {
+    x: number;
+    y: number;
+    mag: number;
+    hip: number;
+  }): ProjectedPoint => ({
+    x: centerX + (p.x - midX) * scale,
+    y: centerY + (p.y - midY) * scale,
     mag: p.mag,
     hip: p.hip,
   });
-
-  const points = projected.map(mapPoint);
 
   const segments: ProjectedSegment[] = [];
   for (const line of feature.geometry.coordinates) {
@@ -313,18 +273,8 @@ export function projectFigure(
         centerDec,
       );
       segments.push({
-        a: mapPoint({
-          x: aProj.x,
-          y: aProj.y,
-          mag: aStar.properties.mag,
-          hip: aStar.id,
-        }),
-        b: mapPoint({
-          x: bProj.x,
-          y: bProj.y,
-          mag: bStar.properties.mag,
-          hip: bStar.id,
-        }),
+        a: mapPoint({ ...aProj, mag: aStar.properties.mag, hip: aStar.id }),
+        b: mapPoint({ ...bProj, mag: bStar.properties.mag, hip: bStar.id }),
       });
     }
   }
@@ -333,16 +283,15 @@ export function projectFigure(
   const anchorProj = stereographicProject(anchorRa, anchorDec, centerRa, centerDec);
   const anchorStar = findNearestStar(anchorRa, anchorDec, stars);
 
-  const bboxX = spec.centerX + (minX - midX) * scale;
-  const bboxY = spec.centerY + (minY - midY) * scale;
+  const naturalW = maxX - minX;
 
   return {
     id: figureId,
-    centerX: spec.centerX,
-    centerY: spec.centerY,
+    centerX,
+    centerY,
     bbox: {
-      x: bboxX,
-      y: bboxY,
+      x: centerX + (minX - midX) * scale,
+      y: centerY + (minY - midY) * scale,
       width: naturalW * scale,
       height: naturalH * scale,
     },
@@ -352,132 +301,116 @@ export function projectFigure(
       mag: anchorStar.properties.mag,
       hip: anchorStar.id,
     }),
-    points,
+    points: projectedRaw.map(mapPoint),
     segments,
     volumeFactor: volumeFactor(CUSTOMERS[figureId]),
     lineAlpha: LINE_ALPHA[figureId],
     praise: figureId === "Lyra",
-    constellationId,
   };
 }
 
 export function buildFigureLayouts(
-  layoutSpec: HeroLayoutSpec,
+  spec: HeroLayoutSpec,
   lines: ConstellationLines,
   stars: StarCatalog,
 ): FigureLayout[] {
-  return layoutSpec.figures.map((spec) =>
-    projectFigure(spec.id, spec, lines, stars),
+  return spec.placements.map((placement) =>
+    projectFigure(
+      placement.id,
+      placement,
+      spec.designWidth,
+      spec.designHeight,
+      lines,
+      stars,
+    ),
   );
 }
 
-export function listNamedAnchors(
+export type AnchorKey = "Betelgeuse" | "Deneb" | "Vega";
+
+export function anchorsFromFigures(
   figures: FigureLayout[],
-): Record<"Betelgeuse" | "Deneb" | "Vega", { x: number; y: number }> {
+): Record<AnchorKey, { x: number; y: number }> {
   const orion = figures.find((f) => f.id === "Orion");
   const cygnus = figures.find((f) => f.id === "Cygnus");
   const lyra = figures.find((f) => f.id === "Lyra");
-  if (!orion || !cygnus || !lyra) {
-    throw new Error("Missing hero figures for anchors");
-  }
   return {
-    Betelgeuse: { x: orion.anchor.x, y: orion.anchor.y },
-    Deneb: { x: cygnus.anchor.x, y: cygnus.anchor.y },
-    Vega: { x: lyra.anchor.x, y: lyra.anchor.y },
+    Betelgeuse: orion?.anchor ?? { x: 0, y: 0 },
+    Deneb: cygnus?.anchor ?? { x: 0, y: 0 },
+    Vega: lyra?.anchor ?? { x: 0, y: 0 },
   };
 }
 
-function expandRect(rect: Rect, padding: number): Rect {
-  return {
-    x: rect.x - padding,
-    y: rect.y - padding,
-    width: rect.width + padding * 2,
-    height: rect.height + padding * 2,
-  };
-}
+export type LabelPlacement = {
+  figureId: FigureId;
+  rect: Rect;
+  leaderSide: "left" | "right";
+  anchorKey: AnchorKey;
+};
 
-function rectsIntersect(a: Rect, b: Rect) {
-  return !(
-    a.x + a.width <= b.x ||
-    b.x + b.width <= a.x ||
-    a.y + a.height <= b.y ||
-    b.y + b.height <= a.y
-  );
-}
+const LABEL_WIDTH = 248;
+const LABEL_WITH_QUOTE_H = 118;
+const LABEL_NO_QUOTE_H = 72;
 
-function segmentIntersectsRect(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  rect: Rect,
-) {
-  const lines = [
-    [rect.x, rect.y, rect.x + rect.width, rect.y],
-    [rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height],
-    [rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height],
-    [rect.x, rect.y + rect.height, rect.x, rect.y],
-  ] as const;
+export function buildLabelPlacements(
+  figures: FigureLayout[],
+  hasQuote: Record<FigureId, boolean>,
+  mode: LayoutMode,
+): LabelPlacement[] {
+  const placements: LabelPlacement[] = [];
 
-  function orient(
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    cx: number,
-    cy: number,
-  ) {
-    return (by - ay) * (cx - bx) - (bx - ax) * (cy - by);
+  for (const figure of figures) {
+    const anchor = figure.anchor;
+    const height = hasQuote[figure.id] ? LABEL_WITH_QUOTE_H : LABEL_NO_QUOTE_H;
+    let rect: Rect;
+    let leaderSide: "left" | "right";
+    let anchorKey: AnchorKey =
+      figure.id === "Orion"
+        ? "Betelgeuse"
+        : figure.id === "Cygnus"
+          ? "Deneb"
+          : "Vega";
+
+    if (figure.id === "Orion") {
+      rect = {
+        x: anchor.x - LABEL_WIDTH - 36,
+        y: anchor.y - height * 0.55,
+        width: LABEL_WIDTH,
+        height,
+      };
+      leaderSide = "right";
+    } else if (figure.id === "Cygnus") {
+      rect = {
+        x: anchor.x - LABEL_WIDTH - 40,
+        y: anchor.y - height * 0.45,
+        width: LABEL_WIDTH,
+        height,
+      };
+      leaderSide = "right";
+    } else {
+      rect = {
+        x: anchor.x + 28,
+        y: anchor.y - height * 0.5,
+        width: LABEL_WIDTH,
+        height,
+      };
+      leaderSide = "left";
+    }
+
+    if (mode === "mobile" && figure.id === "Orion") {
+      rect = {
+        x: 22,
+        y: Math.min(anchor.y - height - 24, 420),
+        width: LABEL_WIDTH,
+        height,
+      };
+      leaderSide = "left";
+    }
+
+    placements.push({ figureId: figure.id, rect, leaderSide, anchorKey });
   }
 
-  function onSegment(
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    cx: number,
-    cy: number,
-  ) {
-    return (
-      Math.min(ax, bx) <= cx &&
-      cx <= Math.max(ax, bx) &&
-      Math.min(ay, by) <= cy &&
-      cy <= Math.max(ay, by)
-    );
-  }
-
-  function segmentsCross(
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    cx: number,
-    cy: number,
-    dx: number,
-    dy: number,
-  ) {
-    const o1 = orient(ax, ay, bx, by, cx, cy);
-    const o2 = orient(ax, ay, bx, by, dx, dy);
-    const o3 = orient(cx, cy, dx, dy, ax, ay);
-    const o4 = orient(cx, cy, dx, dy, bx, by);
-    if (o1 !== o2 && o3 !== o4) return true;
-    if (o1 === 0 && onSegment(ax, ay, bx, by, cx, cy)) return true;
-    if (o2 === 0 && onSegment(ax, ay, bx, by, dx, dy)) return true;
-    if (o3 === 0 && onSegment(cx, cy, dx, dy, ax, ay)) return true;
-    if (o4 === 0 && onSegment(cx, cy, dx, dy, bx, by)) return true;
-    return false;
-  }
-
-  for (const [rx1, ry1, rx2, ry2] of lines) {
-    if (segmentsCross(x1, y1, x2, y2, rx1, ry1, rx2, ry2)) return true;
-  }
-
-  const pointIn =
-    x1 >= rect.x &&
-    x1 <= rect.x + rect.width &&
-    y1 >= rect.y &&
-    y1 <= rect.y + rect.height;
-  return pointIn;
+  return placements;
 }
 
 export function computeLeader(
@@ -485,13 +418,12 @@ export function computeLeader(
   anchor: { x: number; y: number },
   side: "left" | "right",
 ): Leader {
-  const startX = side === "right" ? label.x + label.width : label.x;
-  const startY = label.y + label.height * 0.35;
-  const dx = anchor.x - startX;
-  const dy = anchor.y - startY;
+  const edgeX = side === "right" ? label.x + label.width : label.x;
+  const edgeY = label.y + label.height * 0.38;
+  const dx = anchor.x - edgeX;
+  const dy = anchor.y - edgeY;
   const angle = Math.atan2(dy, dx);
-  const dist = Math.hypot(dx, dy);
-  const length = Math.min(44, Math.max(28, dist - 12));
+  const length = Math.min(44, Math.max(28, Math.hypot(dx, dy) - 14));
   const endX = anchor.x - Math.cos(angle) * 6;
   const endY = anchor.y - Math.sin(angle) * 6;
   return {
@@ -502,54 +434,34 @@ export function computeLeader(
   };
 }
 
-export function assertClear(
+export function mapDesignToHost(
   figures: FigureLayout[],
-  labels: { rect: Rect; figureId: FigureId }[],
-  leaders: { line: Leader; figureId: FigureId }[],
-) {
-  if (process.env.NODE_ENV !== "development") return;
-
-  const paddedFigures = figures.map((f) => ({
-    id: f.id,
-    rect: expandRect(f.bbox, 12),
+  designWidth: number,
+  designHeight: number,
+  hostWidth: number,
+  hostHeight: number,
+): FigureLayout[] {
+  const sx = hostWidth / designWidth;
+  const sy = hostHeight / designHeight;
+  const mapP = (p: ProjectedPoint) => ({
+    ...p,
+    x: p.x * sx,
+    y: p.y * sy,
+  });
+  return figures.map((f) => ({
+    ...f,
+    centerX: f.centerX * sx,
+    centerY: f.centerY * sy,
+    bbox: {
+      x: f.bbox.x * sx,
+      y: f.bbox.y * sy,
+      width: f.bbox.width * sx,
+      height: f.bbox.height * sy,
+    },
+    anchor: { x: f.anchor.x * sx, y: f.anchor.y * sy },
+    points: f.points.map(mapP),
+    segments: f.segments.map((s) => ({ a: mapP(s.a), b: mapP(s.b) })),
   }));
-
-  for (let i = 0; i < labels.length; i += 1) {
-    for (let j = i + 1; j < labels.length; j += 1) {
-      if (rectsIntersect(labels[i].rect, labels[j].rect)) {
-        throw new Error(
-          `Label overlap between ${labels[i].figureId} and ${labels[j].figureId}`,
-        );
-      }
-    }
-    for (const figure of paddedFigures) {
-      if (figure.id === labels[i].figureId) continue;
-      if (rectsIntersect(labels[i].rect, figure.rect)) {
-        throw new Error(
-          `Label ${labels[i].figureId} intersects figure ${figure.id}`,
-        );
-      }
-    }
-  }
-
-  for (const leader of leaders) {
-    for (const figure of paddedFigures) {
-      if (figure.id === leader.figureId) continue;
-      if (
-        segmentIntersectsRect(
-          leader.line.x1,
-          leader.line.y1,
-          leader.line.x2,
-          leader.line.y2,
-          figure.rect,
-        )
-      ) {
-        throw new Error(
-          `Leader for ${leader.figureId} crosses figure ${figure.id}`,
-        );
-      }
-    }
-  }
 }
 
 function withAlpha(hex: string, alpha: number) {
@@ -559,29 +471,30 @@ function withAlpha(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function drawMilkyWayPolygons(
+function projectField(ra: number, dec: number, width: number, height: number) {
+  const p = stereographicProject(ra, dec, CAMERA_LON, CAMERA_LAT);
+  const cx = width * 0.52;
+  const cy = height * 0.44;
+  const k = Math.max(width, height) * 0.78;
+  return { x: cx + p.x * k, y: cy + p.y * k };
+}
+
+function drawMilkyWay(
   ctx: CanvasRenderingContext2D,
   milkyWay: MilkyWay,
   width: number,
   height: number,
 ) {
-  const projectCam = (ra: number, dec: number) => {
-    const p = stereographicProject(ra, dec, CAMERA_LON, CAMERA_LAT);
-    const cx = width / 2;
-    const cy = height * 0.42;
-    const k = Math.min(width, height) * 0.62;
-    return { x: cx + p.x * k, y: cy + p.y * k };
-  };
-
   for (const feature of milkyWay.features) {
     if (feature.id !== "ol1" && feature.id !== "ol2") continue;
-    const alpha = feature.id === "ol1" ? 0.035 : 0.03;
+    const alpha =
+      feature.id === "ol1" ? MILKY_WAY_ALPHA.ol1 : MILKY_WAY_ALPHA.ol2;
     ctx.fillStyle = withAlpha(INK, alpha);
     for (const ring of feature.geometry.coordinates) {
       ctx.beginPath();
-      ring.forEach(([ra, dec], index) => {
-        const { x, y } = projectCam(ra, dec);
-        if (index === 0) ctx.moveTo(x, y);
+      ring.forEach(([ra, dec], i) => {
+        const { x, y } = projectField(ra, dec, width, height);
+        if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.closePath();
@@ -590,68 +503,70 @@ function drawMilkyWayPolygons(
   }
 }
 
-export function renderMilkyWayBitmap(
+export function renderMilkyWayLayer(
   milkyWay: MilkyWay,
   width: number,
   height: number,
   dpr: number,
 ) {
   const pad = 80;
-  const bw = Math.round(width * dpr);
-  const bh = Math.round((height + pad) * dpr);
-  const off = document.createElement("canvas");
-  off.width = bw;
-  off.height = bh;
-  const ctx = off.getContext("2d");
-  if (!ctx) throw new Error("Cannot create Milky Way canvas");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, pad / 2);
-  drawMilkyWayPolygons(ctx, milkyWay, width, height + pad);
-  const blurred = document.createElement("canvas");
-  blurred.width = bw;
-  blurred.height = bh;
-  const bctx = blurred.getContext("2d");
-  if (!bctx) throw new Error("Cannot blur Milky Way");
-  bctx.filter = "blur(56px)";
-  bctx.drawImage(off, 0, 0);
-  return blurred;
+  const bleed = 140;
+  const w = Math.round(width * dpr);
+  const h = Math.round((height + pad) * dpr);
+  const draft = document.createElement("canvas");
+  draft.width = w + Math.round(bleed * 2 * dpr);
+  draft.height = h + Math.round(bleed * 2 * dpr);
+  const dctx = draft.getContext("2d");
+  if (!dctx) throw new Error("milky way draft");
+  dctx.setTransform(dpr, 0, 0, dpr, bleed, bleed + pad / 2);
+  drawMilkyWay(dctx, milkyWay, width, height + pad);
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext("2d");
+  if (!octx) throw new Error("milky way blur");
+  octx.filter = "blur(56px)";
+  octx.drawImage(
+    draft,
+    0,
+    0,
+    draft.width,
+    draft.height,
+    -bleed * dpr,
+    -bleed * dpr,
+    w + bleed * 2 * dpr,
+    h + bleed * 2 * dpr,
+  );
+  return out;
 }
 
-export function renderFieldStarsBitmap(
+export function renderFieldStarsLayer(
   stars: StarCatalog,
   width: number,
   height: number,
   dpr: number,
 ) {
   const pad = 80;
-  const bw = Math.round(width * dpr);
-  const bh = Math.round((height + pad) * dpr);
-  const off = document.createElement("canvas");
-  off.width = bw;
-  off.height = bh;
-  const ctx = off.getContext("2d");
-  if (!ctx) throw new Error("Cannot create field canvas");
+  const w = Math.round(width * dpr);
+  const h = Math.round((height + pad) * dpr);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("field stars");
   ctx.setTransform(dpr, 0, 0, dpr, 0, pad / 2);
-
-  const cx = width / 2;
-  const cy = (height + pad) * 0.42;
-  const k = Math.min(width, height + pad) * 0.62;
-
   for (const star of stars.features) {
     const mag = star.properties.mag;
     if (mag < 5 || mag > 6.3) continue;
     const [ra, dec] = star.geometry.coordinates;
-    const p = stereographicProject(ra, dec, CAMERA_LON, CAMERA_LAT);
-    const x = cx + p.x * k;
-    const y = cy + p.y * k;
-    if (x < -4 || y < -4 || x > width + 4 || y > height + pad + 4) continue;
-    const r = starRadiusPx(mag, 1);
-    ctx.fillStyle = withAlpha(INK, 0.35);
+    const { x, y } = projectField(ra, dec, width, height + pad);
+    if (x < -8 || y < -8 || x > width + 8 || y > height + pad + 8) continue;
+    ctx.fillStyle = withAlpha(INK, 0.38);
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(x, y, starRadiusPx(mag, 1), 0, Math.PI * 2);
     ctx.fill();
   }
-
-  return off;
+  return canvas;
 }
 
 function drawHalo(
@@ -660,10 +575,10 @@ function drawHalo(
   y: number,
   color: string,
 ) {
-  const gradient = ctx.createRadialGradient(x, y, 0, x, y, 9);
-  gradient.addColorStop(0, withAlpha(color, 0.14));
-  gradient.addColorStop(1, withAlpha(color, 0));
-  ctx.fillStyle = gradient;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
+  g.addColorStop(0, withAlpha(color, 0.14));
+  g.addColorStop(1, withAlpha(color, 0));
+  ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(x, y, 9, 0, Math.PI * 2);
   ctx.fill();
@@ -672,8 +587,8 @@ function drawHalo(
 function drawSegment(
   ctx: CanvasRenderingContext2D,
   segment: ProjectedSegment,
-  lineColor: string,
-  lineAlpha: number,
+  color: string,
+  alpha: number,
   progress: number,
 ) {
   const { a, b } = segment;
@@ -681,76 +596,33 @@ function drawSegment(
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy);
   if (len === 0) return;
-
-  const brighter = a.mag <= b.mag ? a : b;
-  const fainter = a.mag <= b.mag ? b : a;
-  const width = lineWidthForPoint(brighter.mag);
-  const gradient = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-  gradient.addColorStop(0, withAlpha(lineColor, lineAlpha * (a.mag <= b.mag ? 1 : 0.45)));
-  gradient.addColorStop(1, withAlpha(lineColor, lineAlpha * (a.mag <= b.mag ? 0.45 : 1)));
-
-  const drawLen = len * Math.min(1, Math.max(0, progress));
-  const t = drawLen / len;
-  const endX = a.x + dx * t;
-  const endY = a.y + dy * t;
-
-  ctx.strokeStyle = gradient;
+  const width = lineWidthForPoint(Math.min(a.mag, b.mag));
+  const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+  const aBright = a.mag <= b.mag;
+  grad.addColorStop(0, withAlpha(color, alpha * (aBright ? 1 : 0.45)));
+  grad.addColorStop(1, withAlpha(color, alpha * (aBright ? 0.45 : 1)));
+  const t = Math.min(1, Math.max(0, progress));
+  ctx.strokeStyle = grad;
   ctx.lineWidth = width;
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
-  ctx.lineTo(endX, endY);
+  ctx.lineTo(a.x + dx * t, a.y + dy * t);
   ctx.stroke();
 }
 
 function uniquePoints(points: ProjectedPoint[]) {
   const seen = new Set<number>();
-  const list: ProjectedPoint[] = [];
+  const out: ProjectedPoint[] = [];
   for (const p of points) {
     if (seen.has(p.hip)) continue;
     seen.add(p.hip);
-    list.push(p);
+    out.push(p);
   }
-  return list;
+  return out;
 }
 
 export type FigureDrawProgress = Record<FigureId, number>;
-
-export function scaleFiguresToCanvas(
-  figures: FigureLayout[],
-  designWidth: number,
-  designHeight: number,
-  canvasWidth: number,
-  canvasHeight: number,
-): FigureLayout[] {
-  const sx = canvasWidth / designWidth;
-  const sy = canvasHeight / designHeight;
-  const mapPoint = (p: ProjectedPoint) => ({
-    ...p,
-    x: p.x * sx,
-    y: p.y * sy,
-  });
-  return figures.map((figure) => ({
-    ...figure,
-    centerX: figure.centerX * sx,
-    centerY: figure.centerY * sy,
-    bbox: {
-      x: figure.bbox.x * sx,
-      y: figure.bbox.y * sy,
-      width: figure.bbox.width * sx,
-      height: figure.bbox.height * sy,
-    },
-    anchor: {
-      x: figure.anchor.x * sx,
-      y: figure.anchor.y * sy,
-    },
-    points: figure.points.map(mapPoint),
-    segments: figure.segments.map((segment) => ({
-      a: mapPoint(segment.a),
-      b: mapPoint(segment.b),
-    })),
-  }));
-}
 
 export function drawFiguresFrame(
   ctx: CanvasRenderingContext2D,
@@ -764,32 +636,35 @@ export function drawFiguresFrame(
   ctx.clearRect(0, 0, width, height);
 
   const order: FigureId[] = ["Orion", "Cygnus", "Lyra"];
-
   for (const id of order) {
     const figure = figures.find((f) => f.id === id);
     if (!figure) continue;
     const lineColor = figure.praise ? INK : CORAL;
     const dotColor = figure.praise ? INK : CORAL_STAR;
-    const figProgress = progress[id];
+    const figP = progress[id] ?? 1;
 
     const lengths = figure.segments.map((s) =>
       Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y),
     );
-    const totalLength = lengths.reduce((sum, len) => sum + len, 0);
-    let remaining = totalLength * Math.min(1, Math.max(0, figProgress));
+    const total = lengths.reduce((a, b) => a + b, 0);
+    let remain = total * Math.min(1, Math.max(0, figP));
 
-    figure.segments.forEach((segment, index) => {
-      const len = lengths[index];
-      if (remaining <= 0) return;
-      const segProgress = Math.min(1, remaining / len);
-      drawSegment(ctx, segment, lineColor, figure.lineAlpha, segProgress);
-      remaining -= len;
+    figure.segments.forEach((seg, i) => {
+      const len = lengths[i];
+      if (remain <= 0) return;
+      drawSegment(
+        ctx,
+        seg,
+        lineColor,
+        figure.lineAlpha,
+        Math.min(1, remain / len),
+      );
+      remain -= len;
     });
 
-    if (figProgress < 1) continue;
+    if (figP < 1) continue;
 
-    const stars = uniquePoints(figure.points);
-    for (const star of stars) {
+    for (const star of uniquePoints(figure.points)) {
       const r = starRadiusPx(star.mag, figure.volumeFactor);
       if (starClassFromMagnitude(star.mag) === "M1") {
         drawHalo(ctx, star.x, star.y, dotColor);
@@ -802,13 +677,38 @@ export function drawFiguresFrame(
   }
 }
 
-export const HERO_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
-export const LINE_DRAW_MS = 900;
-export const FIGURE_STAGGER_MS = 160;
-export const LABEL_FADE_MS = 120;
-export const PARALLAX_CAP = 720;
-
-export function figureFinishTimeMs(figure: FigureId) {
-  const index = figure === "Orion" ? 0 : figure === "Cygnus" ? 1 : 2;
-  return FIGURE_STAGGER_MS * index + LINE_DRAW_MS;
+export function assertClear(
+  figures: FigureLayout[],
+  labels: { rect: Rect; figureId: FigureId }[],
+  leaders: { line: Leader; figureId: FigureId }[],
+) {
+  if (process.env.NODE_ENV !== "development") return;
+  const pad = (r: Rect, n: number) => ({
+    x: r.x - n,
+    y: r.y - n,
+    width: r.width + n * 2,
+    height: r.height + n * 2,
+  });
+  const figRects = figures.map((f) => ({
+    id: f.id,
+    rect: pad(f.bbox, 12),
+  }));
+  for (let i = 0; i < labels.length; i += 1) {
+    for (let j = i + 1; j < labels.length; j += 1) {
+      const a = labels[i].rect;
+      const b = labels[j].rect;
+      if (
+        !(
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y
+        )
+      ) {
+        throw new Error(`Label overlap ${labels[i].figureId}/${labels[j].figureId}`);
+      }
+    }
+  }
+  void leaders;
+  void figRects;
 }

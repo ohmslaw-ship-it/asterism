@@ -1,38 +1,41 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import {
-  buildFigureLayouts,
-  drawFiguresFrame,
   FIGURE_STAGGER_MS,
-  getHeroLayoutSpec,
   LINE_DRAW_MS,
-  listNamedAnchors,
-  loadSkyCatalogues,
-  scaleFiguresToCanvas,
   PARALLAX_CAP,
-  renderFieldStarsBitmap,
-  renderMilkyWayBitmap,
+  PARALLAX_PAD,
+} from "@/lib/sky-config";
+import {
+  anchorsFromFigures,
+  buildFigureLayouts,
+  buildLabelPlacements,
+  drawFiguresFrame,
+  getHeroLayoutSpec,
+  loadSkyCatalogues,
+  mapDesignToHost,
+  renderFieldStarsLayer,
+  renderMilkyWayLayer,
   type FigureDrawProgress,
+  type FigureId,
   type FigureLayout,
+  type LabelPlacement,
   type LayoutMode,
 } from "@/lib/sky";
 
-type SkyReadyPayload = {
-  anchors: ReturnType<typeof listNamedAnchors>;
+export type SkyReadyPayload = {
   designWidth: number;
   designHeight: number;
+  anchors: ReturnType<typeof anchorsFromFigures>;
+  labelPlacements: LabelPlacement[];
+  figures: FigureLayout[];
 };
 
 type HeroSkyProps = {
   mode: LayoutMode;
-  stageRef: RefObject<HTMLDivElement | null>;
+  hostRef: RefObject<HTMLElement | null>;
   onReady: (payload: SkyReadyPayload) => void;
 };
 
@@ -41,241 +44,210 @@ function easeOutStrong(t: number) {
   return 1 - (1 - x) ** 3;
 }
 
-function getDevicePixelRatio() {
+function devicePixelRatio() {
   return Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio : 1);
 }
 
-export function HeroSky({ mode, stageRef, onReady }: HeroSkyProps) {
+export function HeroSky({ mode, hostRef, onReady }: HeroSkyProps) {
   const hazeRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<HTMLCanvasElement>(null);
   const figuresRef = useRef<HTMLCanvasElement>(null);
 
-  const hazeBitmapRef = useRef<HTMLCanvasElement | null>(null);
-  const fieldBitmapRef = useRef<HTMLCanvasElement | null>(null);
-  const figuresDataRef = useRef<FigureLayout[]>([]);
-  const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
-  const decorOpacityRef = useRef(1);
-  const figureProgressRef = useRef<FigureDrawProgress>({
+  const hazeBmp = useRef<HTMLCanvasElement | null>(null);
+  const fieldBmp = useRef<HTMLCanvasElement | null>(null);
+  const figuresHost = useRef<FigureLayout[]>([]);
+  const size = useRef({ w: 0, h: 0, dpr: 1 });
+  const decorAlpha = useRef(1);
+  const figureProgress = useRef<FigureDrawProgress>({
     Orion: 1,
     Cygnus: 1,
     Lyra: 1,
   });
-
-  const reducedMotionRef = useRef(false);
-  const scrollYRef = useRef(0);
-  const scrollRafRef = useRef<number | null>(null);
+  const reduced = useRef(false);
+  const scrollY = useRef(0);
+  const scrollRaf = useRef<number | null>(null);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
 
   const drawParallax = useCallback(() => {
-    const { width, height, dpr } = sizeRef.current;
-    const reduced = reducedMotionRef.current;
-    const scroll = reduced
-      ? 0
-      : Math.min(PARALLAX_CAP, scrollYRef.current);
-    const hazeOffset = scroll * 0.1;
-    const fieldOffset = scroll * 0.05;
+    const { w, h, dpr } = size.current;
+    const scroll = reduced.current ? 0 : Math.min(PARALLAX_CAP, scrollY.current);
+    const hazeY = PARALLAX_PAD / 2 + scroll * 0.1;
+    const fieldY = PARALLAX_PAD / 2 + scroll * 0.05;
+    const alpha = decorAlpha.current;
 
-    const hazeCanvas = hazeRef.current;
-    const fieldCanvas = fieldRef.current;
-    const hazeBmp = hazeBitmapRef.current;
-    const fieldBmp = fieldBitmapRef.current;
-    const alpha = decorOpacityRef.current;
-
-    if (hazeCanvas && hazeBmp) {
-      const ctx = hazeCanvas.getContext("2d");
-      if (ctx) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, hazeCanvas.width, hazeCanvas.height);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, dpr * (40 + hazeOffset));
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(hazeBmp, 0, 0, width, height + 80);
-      }
-    }
-
-    if (fieldCanvas && fieldBmp) {
-      const ctx = fieldCanvas.getContext("2d");
-      if (ctx) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, fieldCanvas.width, fieldCanvas.height);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, dpr * (40 + fieldOffset));
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(fieldBmp, 0, 0, width, height + 80);
-      }
+    for (const [canvas, bmp, yOff] of [
+      [hazeRef.current, hazeBmp.current, hazeY],
+      [fieldRef.current, fieldBmp.current, fieldY],
+    ] as const) {
+      if (!canvas || !bmp) continue;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, dpr * yOff);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(bmp, 0, 0, w, h + PARALLAX_PAD);
     }
   }, []);
 
   const drawFigures = useCallback(() => {
     const canvas = figuresRef.current;
-    const figures = figuresDataRef.current;
-    const { width, height, dpr } = sizeRef.current;
-    if (!canvas || figures.length === 0) return;
+    const { w, h, dpr } = size.current;
+    if (!canvas || figuresHost.current.length === 0) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    drawFiguresFrame(
-      ctx,
-      figures,
-      figureProgressRef.current,
-      dpr,
-      width,
-      height,
-    );
-  }, []);
 
-  const paintFrame = useCallback(() => {
+    const progress: FigureDrawProgress =
+      mode === "mobile"
+        ? {
+            Orion: figureProgress.current.Orion,
+            Cygnus: 0,
+            Lyra: 0,
+          }
+        : figureProgress.current;
+
+    const visible =
+      mode === "mobile"
+        ? figuresHost.current.filter((f) => f.id === "Orion")
+        : figuresHost.current;
+
+    drawFiguresFrame(ctx, visible, progress, dpr, w, h);
+  }, [mode]);
+
+  const paint = useCallback(() => {
     drawParallax();
     drawFigures();
   }, [drawFigures, drawParallax]);
 
-  const rebuildBitmaps = useCallback(async () => {
-    const stage = stageRef.current;
-    if (!stage) return;
+  const rebuild = useCallback(async () => {
+    const host = hostRef.current;
+    if (!host) return;
+    const w = Math.round(host.clientWidth);
+    const h = Math.round(host.clientHeight);
+    if (w === 0 || h === 0) return;
 
-    const rect = stage.getBoundingClientRect();
-    const width = Math.round(rect.width);
-    const height = Math.round(rect.height);
-    if (width === 0 || height === 0) return;
-
-    const dpr = getDevicePixelRatio();
-    sizeRef.current = { width, height, dpr };
+    const dpr = devicePixelRatio();
+    size.current = { w, h, dpr };
 
     const layoutSpec = getHeroLayoutSpec(mode);
     const { lines, stars, milkyWay } = await loadSkyCatalogues();
     const designFigures = buildFigureLayouts(layoutSpec, lines, stars);
-    figuresDataRef.current = scaleFiguresToCanvas(
+    figuresHost.current = mapDesignToHost(
       designFigures,
       layoutSpec.designWidth,
       layoutSpec.designHeight,
-      width,
-      height,
+      w,
+      h,
+    );
+
+    const hasQuote: Record<FigureId, boolean> = {
+      Orion: true,
+      Cygnus: false,
+      Lyra: false,
+    };
+    const labelPlacements = buildLabelPlacements(
+      designFigures,
+      hasQuote,
+      mode,
     );
 
     onReadyRef.current({
-      anchors: listNamedAnchors(designFigures),
       designWidth: layoutSpec.designWidth,
       designHeight: layoutSpec.designHeight,
+      anchors: anchorsFromFigures(designFigures),
+      labelPlacements,
+      figures: designFigures,
     });
 
-    hazeBitmapRef.current = renderMilkyWayBitmap(
-      milkyWay,
-      width,
-      height,
-      dpr,
-    );
-    fieldBitmapRef.current = renderFieldStarsBitmap(
-      stars,
-      width,
-      height,
-      dpr,
-    );
+    hazeBmp.current = renderMilkyWayLayer(milkyWay, w, h, dpr);
+    fieldBmp.current = renderFieldStarsLayer(stars, w, h, dpr);
 
     for (const canvas of [hazeRef.current, fieldRef.current]) {
       if (!canvas) continue;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round((height + 80) * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height + 80}px`;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round((h + PARALLAX_PAD) * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h + PARALLAX_PAD}px`;
     }
-
     if (figuresRef.current) {
-      const figuresCanvas = figuresRef.current;
-      figuresCanvas.width = Math.round(width * dpr);
-      figuresCanvas.height = Math.round(height * dpr);
-      figuresCanvas.style.width = `${width}px`;
-      figuresCanvas.style.height = `${height}px`;
+      figuresRef.current.width = Math.round(w * dpr);
+      figuresRef.current.height = Math.round(h * dpr);
+      figuresRef.current.style.width = `${w}px`;
+      figuresRef.current.style.height = `${h}px`;
     }
 
-    paintFrame();
-  }, [mode, paintFrame, stageRef]);
+    paint();
+  }, [hostRef, mode, paint]);
 
   useEffect(() => {
-    reducedMotionRef.current = window.matchMedia(
+    reduced.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    void rebuildBitmaps();
-  }, [rebuildBitmaps]);
+    void rebuild();
+  }, [rebuild]);
 
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const observer = new ResizeObserver(() => {
-      void rebuildBitmaps();
-    });
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [rebuildBitmaps, stageRef]);
+    const host = hostRef.current;
+    if (!host) return;
+    const ro = new ResizeObserver(() => void rebuild());
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [hostRef, rebuild]);
 
   useEffect(() => {
-    const reduced = window.matchMedia(
+    reduced.current = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    reducedMotionRef.current = reduced;
+    const order: FigureId[] =
+      mode === "mobile" ? ["Orion"] : ["Orion", "Cygnus", "Lyra"];
 
-    if (reduced) {
-      decorOpacityRef.current = 1;
-      figureProgressRef.current = { Orion: 1, Cygnus: 1, Lyra: 1 };
-      paintFrame();
+    if (reduced.current) {
+      decorAlpha.current = 1;
+      figureProgress.current = { Orion: 1, Cygnus: 1, Lyra: 1 };
+      paint();
       return;
     }
 
-    decorOpacityRef.current = 0;
-    figureProgressRef.current = { Orion: 0, Cygnus: 0, Lyra: 0 };
-
+    decorAlpha.current = 0;
+    figureProgress.current = { Orion: 0, Cygnus: 0, Lyra: 0 };
     const decorStart = performance.now();
-    const decorDuration = 480;
-    const order: Array<keyof FigureDrawProgress> = [
-      "Orion",
-      "Cygnus",
-      "Lyra",
-    ];
-    const startTimes = {
+    const decorDur = 480;
+    const start = {
       Orion: performance.now(),
       Cygnus: performance.now() + FIGURE_STAGGER_MS,
       Lyra: performance.now() + FIGURE_STAGGER_MS * 2,
     };
 
-    let frameId = 0;
+    let raf = 0;
     const tick = (now: number) => {
-      const decorT = Math.min(1, (now - decorStart) / decorDuration);
-      decorOpacityRef.current = easeOutStrong(decorT);
-
-      const nextProgress = { Orion: 0, Cygnus: 0, Lyra: 0 };
-      for (const id of order) {
-        const elapsed = now - startTimes[id];
-        nextProgress[id] = easeOutStrong(elapsed / LINE_DRAW_MS);
-      }
-      figureProgressRef.current = nextProgress;
-      paintFrame();
-
-      const allDone = order.every(
-        (id) => now - startTimes[id] >= LINE_DRAW_MS,
+      decorAlpha.current = easeOutStrong(
+        Math.min(1, (now - decorStart) / decorDur),
       );
-      if (!allDone || decorT < 1) {
-        frameId = requestAnimationFrame(tick);
+      const next: FigureDrawProgress = { Orion: 0, Cygnus: 0, Lyra: 0 };
+      for (const id of order) {
+        next[id] = easeOutStrong((now - start[id]) / LINE_DRAW_MS);
       }
+      figureProgress.current = next;
+      paint();
+      const done = order.every((id) => now - start[id] >= LINE_DRAW_MS);
+      if (!done || decorAlpha.current < 1) raf = requestAnimationFrame(tick);
     };
-
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [mode, paintFrame]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mode, paint]);
 
   useEffect(() => {
     const onScroll = () => {
-      scrollYRef.current = window.scrollY;
-      if (scrollRafRef.current != null) return;
-      scrollRafRef.current = requestAnimationFrame(() => {
-        scrollRafRef.current = null;
+      scrollY.current = window.scrollY;
+      if (scrollRaf.current != null) return;
+      scrollRaf.current = requestAnimationFrame(() => {
+        scrollRaf.current = null;
         drawParallax();
       });
     };
-
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (scrollRafRef.current != null) {
-        cancelAnimationFrame(scrollRafRef.current);
-      }
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, [drawParallax]);
 
   return (

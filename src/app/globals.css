@@ -300,12 +300,13 @@ body {
 .hero {
   position: relative;
   min-height: max(100vh, 900px);
+  overflow: hidden;
   background: linear-gradient(
     180deg,
     var(--color-sky-0) 0%,
     var(--color-sky-1) 100%
   );
-  overflow: hidden;
+  background-attachment: local;
 }
 
 @media (max-width: 720px) {
@@ -322,6 +323,7 @@ body {
   margin: 0 auto;
   min-height: inherit;
   height: max(100vh, 900px);
+  background: transparent;
 }
 
 @media (max-width: 720px) {
@@ -335,15 +337,16 @@ body {
   position: absolute;
   inset: 0;
   z-index: 1;
+  width: 100%;
   pointer-events: none;
+  background: transparent;
 }
 
 .hero-sky__layer {
   position: absolute;
   left: 0;
-  right: 0;
-  top: -80px;
   width: 100%;
+  top: -80px;
   pointer-events: none;
 }
 
@@ -434,6 +437,10 @@ body {
   max-width: 240px;
   margin-top: 8px;
   color: var(--color-quote-coral);
+}
+
+.hero-label .text-ink + .text-small + .text-quote {
+  color: var(--color-ink);
 }
 
 .hero-leader {
